@@ -48,10 +48,93 @@ class GameManager:
     
     def _init_fonts(self):
         pygame.font.init()
+        
+        import os
+        
+        font_files = [
+            ('msyh.ttc', '微软雅黑'),
+            ('msyhbd.ttc', '微软雅黑粗体'),
+            ('simhei.ttf', '黑体'),
+            ('simsun.ttc', '宋体'),
+            ('simkai.ttf', '楷体'),
+            ('simfang.ttf', '仿宋'),
+            ('msyhl.ttc', '微软雅黑细体'),
+        ]
+        
+        windows_font_dirs = [
+            'C:\\Windows\\Fonts',
+            os.path.join(os.environ.get('WINDIR', 'C:\\Windows'), 'Fonts'),
+        ]
+        
+        selected_font_path = None
+        
+        for font_dir in windows_font_dirs:
+            if os.path.exists(font_dir):
+                for font_file, font_name in font_files:
+                    font_path = os.path.join(font_dir, font_file)
+                    if os.path.exists(font_path):
+                        try:
+                            test_font = pygame.font.Font(font_path, 20)
+                            if test_font:
+                                selected_font_path = font_path
+                                break
+                        except:
+                            continue
+                if selected_font_path:
+                    break
+        
+        if not selected_font_path:
+            try:
+                font_path = pygame.font.match_font('microsoftyahei')
+                if font_path:
+                    test_font = pygame.font.Font(font_path, 20)
+                    if test_font:
+                        selected_font_path = font_path
+            except:
+                pass
+        
+        if not selected_font_path:
+            try:
+                font_path = pygame.font.match_font('simhei')
+                if font_path:
+                    test_font = pygame.font.Font(font_path, 20)
+                    if test_font:
+                        selected_font_path = font_path
+            except:
+                pass
+        
+        if selected_font_path:
+            try:
+                self.font_large = pygame.font.Font(selected_font_path, 48)
+                self.font_medium = pygame.font.Font(selected_font_path, 32)
+                self.font_small = pygame.font.Font(selected_font_path, 20)
+                return
+            except:
+                pass
+        
         try:
-            self.font_large = pygame.font.SysFont('Microsoft YaHei', 48, bold=True)
-            self.font_medium = pygame.font.SysFont('Microsoft YaHei', 32)
-            self.font_small = pygame.font.SysFont('Microsoft YaHei', 20)
+            chinese_fonts = [
+                'microsoftyahei',
+                'simhei',
+                'simsun',
+            ]
+            for font_name in chinese_fonts:
+                try:
+                    font_path = pygame.font.match_font(font_name)
+                    if font_path:
+                        self.font_large = pygame.font.Font(font_path, 48)
+                        self.font_medium = pygame.font.Font(font_path, 32)
+                        self.font_small = pygame.font.Font(font_path, 20)
+                        return
+                except:
+                    continue
+        except:
+            pass
+        
+        try:
+            self.font_large = pygame.font.SysFont(None, 48)
+            self.font_medium = pygame.font.SysFont(None, 32)
+            self.font_small = pygame.font.SysFont(None, 20)
         except:
             self.font_large = pygame.font.Font(None, 48)
             self.font_medium = pygame.font.Font(None, 32)
@@ -198,9 +281,36 @@ class GameManager:
     
     def _handle_mouse_up(self, pos):
         if self.dragging_entity:
-            self.dragging_entity.stop_drag()
+            if self._is_in_material_panel(pos):
+                self._recycle_material(self.dragging_entity)
+            else:
+                self.dragging_entity.stop_drag()
             self.dragging_entity = None
             self.state = GameState.PLAYING
+    
+    def _get_material_panel_rect(self):
+        return pygame.Rect(80, SCREEN_HEIGHT - 90, SCREEN_WIDTH - 200, 80)
+    
+    def _is_in_material_panel(self, pos):
+        panel_rect = self._get_material_panel_rect()
+        return panel_rect.collidepoint(pos)
+    
+    def _recycle_material(self, entity):
+        from .entities import Wood, Spring, Balloon
+        
+        material_type = None
+        if isinstance(entity, Wood):
+            material_type = 'wood'
+        elif isinstance(entity, Spring):
+            material_type = 'spring'
+        elif isinstance(entity, Balloon):
+            material_type = 'balloon'
+        
+        if material_type:
+            if entity in self.placed_entities:
+                self.placed_entities.remove(entity)
+            self.available_materials[material_type] += 1
+            self._update_material_previews()
     
     def _handle_mouse_motion(self, pos):
         if self.dragging_entity:
@@ -262,6 +372,10 @@ class GameManager:
             
             self._check_collisions()
             
+            for entity in self.placed_entities:
+                if isinstance(entity, Spring) and entity.should_release():
+                    entity.release()
+            
             if self.robot and self.robot.has_won:
                 self.state = GameState.WIN
                 self._update_score()
@@ -294,14 +408,8 @@ class GameManager:
                     if self.robot.vy > 0:
                         self.robot.vy = entity.get_bounce_velocity()
                         entity.compress()
-                        pygame.time.set_timer(pygame.USEREVENT + 1, 200, 1)
                     else:
                         self._resolve_platform_collision(entity)
-        
-        for event in pygame.event.get(pygame.USEREVENT + 1):
-            for entity in self.placed_entities:
-                if isinstance(entity, Spring):
-                    entity.release()
     
     def _resolve_platform_collision(self, platform):
         robot_rect = self.robot.get_rect()

@@ -66,6 +66,7 @@ class Spring(Entity):
         self.compressed = False
         self.original_height = SPRING_SIZE[1]
         self.current_height = SPRING_SIZE[1]
+        self.release_time = None
     
     def draw(self, screen):
         rect = pygame.Rect(self.x, self.y, self.width, self.current_height)
@@ -83,10 +84,17 @@ class Spring(Entity):
     def compress(self):
         self.compressed = True
         self.current_height = int(self.original_height * 0.6)
+        self.release_time = pygame.time.get_ticks() + 200
     
     def release(self):
         self.compressed = False
         self.current_height = self.original_height
+        self.release_time = None
+    
+    def should_release(self):
+        if self.release_time is None:
+            return False
+        return pygame.time.get_ticks() >= self.release_time
     
     def get_bounce_velocity(self):
         return SPRING_BOUNCE
